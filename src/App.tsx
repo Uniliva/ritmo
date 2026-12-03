@@ -1,15 +1,33 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import type { ChangeEvent, DragEvent, KeyboardEvent as ReactKeyboardEvent } from "react";
 import { readEpub } from "./epub";
 import type { ParsedBook } from "./epub";
 
-type Theme = "grafite" | "claro" | "preto";
+type Theme = "grafite" | "preto" | "claro" | "creme" | "sepia" | "nevoa" | "salvia";
 type Settings = { speed: number; fontSize: number; textWidth: number; theme: Theme };
 type SavedPosition = { chapterIndex: number; scrollTop: number };
 
+const THEMES: { id: Theme; label: string; background: string; text: string; light: boolean }[] = [
+  { id: "grafite", label: "Grafite", background: "#17191c", text: "#eee9df", light: false },
+  { id: "preto", label: "Preto", background: "#050505", text: "#f1f1f1", light: false },
+  { id: "claro", label: "Papel", background: "#f4f0e7", text: "#302e2a", light: true },
+  { id: "creme", label: "Creme", background: "#faf6ec", text: "#35312a", light: true },
+  { id: "sepia", label: "Sépia", background: "#f2e6cc", text: "#4a3a27", light: true },
+  { id: "nevoa", label: "Névoa", background: "#ecebe8", text: "#2d2d2c", light: true },
+  { id: "salvia", label: "Sálvia", background: "#e5ebdd", text: "#2c3628", light: true },
+];
+
+const MOBILE_QUERY = "(max-width: 820px)";
+const MIN_FONT_SIZE = 16;
+const MAX_FONT_SIZE = 56;
+
+function isMobileScreen() {
+  return typeof window !== "undefined" && window.matchMedia(MOBILE_QUERY).matches;
+}
+
 const initialSettings: Settings = {
   speed: 32,
-  fontSize: 34,
+  fontSize: isMobileScreen() ? 20 : 34,
   textWidth: 740,
   theme: "grafite",
 };
@@ -27,13 +45,13 @@ function readSettings(): Settings {
         ? Math.min(120, Math.max(8, values.speed))
         : initialSettings.speed,
       fontSize: typeof values.fontSize === "number" && Number.isFinite(values.fontSize)
-        ? Math.min(56, Math.max(22, values.fontSize))
+        ? Math.min(MAX_FONT_SIZE, Math.max(MIN_FONT_SIZE, values.fontSize))
         : initialSettings.fontSize,
       textWidth: typeof values.textWidth === "number" && Number.isFinite(values.textWidth)
         ? Math.min(1100, Math.max(520, values.textWidth))
         : initialSettings.textWidth,
-      theme: theme === "claro" || theme === "preto" || theme === "grafite"
-        ? theme
+      theme: THEMES.some((option) => option.id === theme)
+        ? theme as Theme
         : initialSettings.theme,
     };
   } catch {
@@ -102,7 +120,7 @@ export default function App() {
   const [error, setError] = useState("");
   const [dragging, setDragging] = useState(false);
   const [fullscreen, setFullscreen] = useState(false);
-  const [sidebarOpen, setSidebarOpen] = useState(true);
+  const [sidebarOpen, setSidebarOpen] = useState(() => !isMobileScreen());
   const scrollRef = useRef<HTMLDivElement>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
   const frameRef = useRef<number | null>(null);
@@ -112,10 +130,16 @@ export default function App() {
   const chapter = book?.chapters[activeChapter];
   const chapterCount = book?.chapters.length ?? 0;
   const progress = chapterCount ? ((activeChapter + 1) / chapterCount) * 100 : 0;
+  const currentTheme = THEMES.find((option) => option.id === settings.theme) ?? THEMES[0];
+  const themeClass = `theme-${currentTheme.id}${currentTheme.light ? " light" : ""}`;
 
   useEffect(() => {
     localStorage.setItem("ritmo-settings", JSON.stringify(settings));
   }, [settings]);
+
+  useEffect(() => {
+    document.querySelector('meta[name="theme-color"]')?.setAttribute("content", currentTheme.background);
+  }, [currentTheme]);
 
   useEffect(() => {
     const updateFullscreen = () => setFullscreen(Boolean(document.fullscreenElement));
@@ -169,6 +193,10 @@ export default function App() {
 
   useEffect(() => {
     const handleKeyDown = (event: KeyboardEvent) => {
+      if (event.key === "Escape" && isMobileScreen()) {
+        setSidebarOpen(false);
+        return;
+      }
       if (event.target instanceof HTMLInputElement || event.target instanceof HTMLButtonElement) return;
       if (event.code === "Space") {
         event.preventDefault();
@@ -237,6 +265,7 @@ export default function App() {
     setPlaying(false);
     setActiveChapter(index);
     localStorage.setItem(bookKey, JSON.stringify({ chapterIndex: index, scrollTop: 0 }));
+    if (isMobileScreen()) setSidebarOpen(false);
   };
 
   const toggleFullscreen = async () => {
@@ -253,15 +282,6 @@ export default function App() {
     }
   };
 
-  const themes = useMemo(
-    () => [
-      { id: "grafite" as const, label: "Grafite", background: "#17191c", text: "#eee9df" },
-      { id: "claro" as const, label: "Papel", background: "#f4f0e7", text: "#2c2a26" },
-      { id: "preto" as const, label: "Preto", background: "#050505", text: "#f1f1f1" },
-    ],
-    [],
-  );
-
   const handleReaderKeyDown = (event: ReactKeyboardEvent<HTMLDivElement>) => {
     if (event.key === "PageDown" && activeChapter < chapterCount - 1) chooseChapter(activeChapter + 1);
     if (event.key === "PageUp" && activeChapter > 0) chooseChapter(activeChapter - 1);
@@ -269,7 +289,7 @@ export default function App() {
 
   return (
     <main
-      className={`app theme-${settings.theme} ${fullscreen ? "fullscreen-mode" : ""} ${dragging ? "is-dragging" : ""}`}
+      className={`app ${themeClass} ${fullscreen ? "fullscreen-mode" : ""} ${dragging ? "is-dragging" : ""}`}
       onDragOver={(event) => {
         event.preventDefault();
         setDragging(true);
@@ -300,11 +320,19 @@ export default function App() {
       </header>
 
       <section className={`workspace ${sidebarOpen ? "" : "sidebar-collapsed"}`}>
+        {sidebarOpen && (
+          <button
+            className="sidebar-backdrop"
+            onClick={() => setSidebarOpen(false)}
+            aria-label="Fechar painel de capítulos"
+            tabIndex={-1}
+          />
+        )}
         <aside className="sidebar" id="reading-sidebar" aria-hidden={!sidebarOpen}>
           <div className="sidebar-heading">
             <div>
               <p className="eyebrow">ESPAÇO DE LEITURA</p>
-              <h1>Seu ritmo,<br />sua leitura.</h1>
+              <h1>Seu ritmo,{" "}<br />sua leitura.</h1>
             </div>
             <div className="live-indicator" title="Seus livros ficam no dispositivo"><span /></div>
           </div>
@@ -357,7 +385,7 @@ export default function App() {
           </div>
         </aside>
 
-        <section className={`reader-panel theme-${settings.theme}`}>
+        <section className={`reader-panel ${themeClass}`}>
           <div className="reader-toolbar">
             <div className="reading-location">
               <span className={book ? "book-title" : "location-label"}>{book?.title ?? "LENDO AGORA"}</span>
@@ -376,7 +404,7 @@ export default function App() {
               >
                 <Icon name={playing ? "pause" : "play"} size={16} />
               </button>
-              <details className="toolbar-popover" name="reader-controls">
+              <details className="toolbar-popover speed-control" name="reader-controls">
                 <summary className="icon-button" aria-label="Ajustar velocidade" title="Ajustar velocidade">
                   <Icon name="speed" size={17} />
                 </summary>
@@ -406,13 +434,13 @@ export default function App() {
                     <span className="range-heading"><span>Tamanho da letra</span><strong>{settings.fontSize}<small> px</small></strong></span>
                     <input
                       type="range"
-                      min="22"
-                      max="56"
+                      min={MIN_FONT_SIZE}
+                      max={MAX_FONT_SIZE}
                       step="1"
                       value={settings.fontSize}
                       onChange={(event) => setSettings((current) => ({ ...current, fontSize: Number(event.target.value) }))}
                       aria-label="Tamanho da letra"
-                      style={{ "--range-progress": `${((settings.fontSize - 22) / 34) * 100}%` } as React.CSSProperties}
+                      style={{ "--range-progress": `${((settings.fontSize - MIN_FONT_SIZE) / (MAX_FONT_SIZE - MIN_FONT_SIZE)) * 100}%` } as React.CSSProperties}
                     />
                     <span className="range-ends"><span>Pequena</span><span>Grande</span></span>
                   </label>
@@ -425,7 +453,7 @@ export default function App() {
                 <div className="popover-panel theme-popover">
                   <span className="popover-title">Tema de leitura</span>
                   <div className="theme-options">
-                    {themes.map((theme) => (
+                    {THEMES.map((theme) => (
                       <button
                         key={theme.id}
                         className={`theme-option ${settings.theme === theme.id ? "selected" : ""}`}
@@ -435,13 +463,14 @@ export default function App() {
                         title={theme.label}
                       >
                         <span style={{ backgroundColor: theme.background, color: theme.text }}>Aa</span>
+                        <small>{theme.label}</small>
                         {settings.theme === theme.id && <i><Icon name="check" size={10} /></i>}
                       </button>
                     ))}
                   </div>
                 </div>
               </details>
-              <details className="toolbar-popover" name="reader-controls">
+              <details className="toolbar-popover width-control" name="reader-controls">
                 <summary className="icon-button" aria-label="Ajustar largura do texto" title="Ajustar largura do texto">
                   <Icon name="width" size={17} />
                 </summary>
