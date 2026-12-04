@@ -2,6 +2,9 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import type { ChangeEvent, DragEvent, KeyboardEvent as ReactKeyboardEvent } from "react";
 import { readEpub } from "./epub";
 import type { ParsedBook } from "./epub";
+import { chooseDriveEpub, driveEnabled, isSignedIn, preloadDrive, signOut } from "./google";
+import { clearLibrary, getBook, listBooks, removeBook, saveBook, touchBook } from "./library";
+import type { LibraryEntry } from "./library";
 
 type Theme = "grafite" | "preto" | "claro" | "creme" | "sepia" | "nevoa" | "salvia";
 type Settings = { speed: number; fontSize: number; textWidth: number; theme: Theme };
@@ -63,7 +66,7 @@ function Icon({
   name,
   size = 18,
 }: {
-  name: "book" | "upload" | "play" | "pause" | "chevron" | "expand" | "panel" | "width" | "speed" | "theme" | "check" | "close";
+  name: "book" | "upload" | "play" | "pause" | "chevron" | "expand" | "panel" | "width" | "speed" | "theme" | "check" | "close" | "cloud" | "library" | "trash";
   size?: number;
 }) {
   const paths = {
@@ -79,6 +82,9 @@ function Icon({
     theme: <><path d="M12 3a9 9 0 1 0 0 18h1a2 2 0 0 0 0-4h-1a1.5 1.5 0 0 1 0-3h2a5 5 0 0 0 5-5c0-3.3-3.6-6-7-6Z" /><circle cx="7.5" cy="10" r=".7" /><circle cx="10" cy="6.8" r=".7" /><circle cx="14" cy="6.8" r=".7" /></>,
     check: <path d="m5 12 4 4L19 6" />,
     close: <><path d="m6 6 12 12M18 6 6 18" /></>,
+    cloud: <><path d="M7 18.5a4.5 4.5 0 0 1-.6-8.96A6 6 0 0 1 18 9.5a4.5 4.5 0 0 1 0 9z" /><path d="M12 15.5v-5m0 0-2 2m2-2 2 2" /></>,
+    library: <><path d="M4 4h4v16H4zM10 4h4v16h-4z" /><path d="m16.2 5.1 3.6-.9 3 15.5-3.6.9z" /></>,
+    trash: <><path d="M4 7h16M10 11v6M14 11v6M6 7l1 13h10l1-13M9 7V4h6v3" /></>,
   };
   return (
     <svg
@@ -101,6 +107,14 @@ function progressKey(file: File) {
   return `ritmo-progress:${file.name}:${file.size}`;
 }
 
+function localLibraryKey(file: File) {
+  return `local:${file.name}:${file.size}:${file.lastModified}`;
+}
+
+function formatDate(time: number) {
+  return new Date(time).toLocaleDateString("pt-BR", { day: "2-digit", month: "short" });
+}
+
 function getSavedPosition(key: string): SavedPosition | null {
   try {
     const saved = localStorage.getItem(key);
@@ -117,6 +131,12 @@ export default function App() {
   const [activeChapter, setActiveChapter] = useState(0);
   const [playing, setPlaying] = useState(false);
   const [loading, setLoading] = useState(false);
+  const [loadingLabel, setLoadingLabel] = useState("");
+  const [library, setLibrary] = useState<LibraryEntry[]>([]);
+  const [libraryKey, setLibraryKey] = useState("");
+  const [showLibrary, setShowLibrary] = useState(false);
+  const [confirmClear, setConfirmClear] = useState(false);
+  const [driveSignedIn, setDriveSignedIn] = useState(false);
   const [error, setError] = useState("");
   const [dragging, setDragging] = useState(false);
   const [fullscreen, setFullscreen] = useState(false);
@@ -186,10 +206,27 @@ export default function App() {
 
   useEffect(() => {
     const element = scrollRef.current;
-    if (!element || !bookKey) return;
+    if (!element) return;
+    if (showLibrary || !bookKey) {
+      element.scrollTop = 0;
+      return;
+    }
     const saved = getSavedPosition(bookKey);
     element.scrollTop = activeChapter === (saved?.chapterIndex ?? 0) ? (saved?.scrollTop ?? 0) : 0;
-  }, [activeChapter, bookKey, chapter]);
+  }, [activeChapter, bookKey, chapter, showLibrary]);
+
+  const refreshLibrary = useCallback(async () => {
+    try {
+      setLibrary(await listBooks());
+    } catch {
+      setLibrary([]);
+    }
+  }, []);
+
+  useEffect(() => {
+    void refreshLibrary();
+    preloadDrive();
+  }, [refreshLibrary]);
 
   useEffect(() => {
     const handleKeyDown = (event: KeyboardEvent) => {
@@ -200,7 +237,7 @@ export default function App() {
       if (event.target instanceof HTMLInputElement || event.target instanceof HTMLButtonElement) return;
       if (event.code === "Space") {
         event.preventDefault();
-        if (book) setPlaying((current) => !current);
+        if (book && !showLibrary) setPlaying((current) => !current);
       } else if (event.key === "ArrowUp") {
         event.preventDefault();
         setSettings((current) => ({ ...current, speed: Math.min(120, current.speed + 2) }));
@@ -211,11 +248,35 @@ export default function App() {
     };
     window.addEventListener("keydown", handleKeyDown);
     return () => window.removeEventListener("keydown", handleKeyDown);
-  }, [book]);
+  }, [book, showLibrary]);
 
   useEffect(() => () => {
     if (saveTimerRef.current !== null) window.clearTimeout(saveTimerRef.current);
   }, []);
+
+  const showBook = useCallback((parsed: ParsedBook, entry: LibraryEntry | null, progress: string) => {
+    setBook(parsed);
+    setBookKey(progress);
+    setLibraryKey(entry?.key ?? "");
+    setShowLibrary(false);
+    setConfirmClear(false);
+  }, []);
+
+  const runLoading = useCallback(async (label: string, task: () => Promise<void>) => {
+    setLoading(true);
+    setLoadingLabel(label);
+    setError("");
+    setPlaying(false);
+    try {
+      await task();
+    } catch (caught) {
+      setError(caught instanceof Error ? caught.message : "Não foi possível abrir este EPUB.");
+    } finally {
+      setLoading(false);
+      setLoadingLabel("");
+      void refreshLibrary();
+    }
+  }, [refreshLibrary]);
 
   const openFile = useCallback(async (file?: File) => {
     if (!file) return;
@@ -224,19 +285,72 @@ export default function App() {
       return;
     }
 
-    setLoading(true);
-    setError("");
-    setPlaying(false);
-    try {
-      const parsed = await readEpub(file);
-      setBook(parsed);
-      setBookKey(progressKey(file));
-    } catch (caught) {
-      setError(caught instanceof Error ? caught.message : "Não foi possível abrir este EPUB.");
-    } finally {
-      setLoading(false);
+    await runLoading("Abrindo seu livro...", async () => {
+      const key = localLibraryKey(file);
+      const progress = progressKey(file);
+      const cached = await getBook(key).catch(() => null);
+      const parsed = cached ?? await readEpub(file);
+      const entry = await saveBook(
+        { key, source: "local", sourceId: `local:${file.name}:${file.size}`, progressKey: progress, fileName: file.name },
+        parsed,
+      ).catch(() => null);
+      showBook(parsed, entry, progress);
+    });
+  }, [runLoading, showBook]);
+
+  const openFromDrive = useCallback(async () => {
+    await runLoading("Abrindo do Google Drive...", async () => {
+      const picked = await chooseDriveEpub();
+      setDriveSignedIn(isSignedIn());
+      if (!picked) return;
+      const { file, download } = picked;
+      const key = `drive:${file.id}:${file.modifiedTime}`;
+      const progress = `ritmo-progress:drive:${file.id}`;
+      let parsed = await getBook(key).catch(() => null);
+      if (!parsed) {
+        setLoadingLabel("Baixando o livro...");
+        parsed = await readEpub(await download());
+      }
+      const entry = await saveBook(
+        { key, source: "drive", sourceId: `drive:${file.id}`, progressKey: progress, fileName: file.name },
+        parsed,
+      ).catch(() => null);
+      showBook(parsed, entry, progress);
+    });
+  }, [runLoading, showBook]);
+
+  const openCached = useCallback(async (entry: LibraryEntry) => {
+    await runLoading("Abrindo da biblioteca...", async () => {
+      const parsed = await getBook(entry.key);
+      if (!parsed) throw new Error("Este livro não está mais guardado. Abra o arquivo de novo.");
+      await touchBook(entry.key).catch(() => undefined);
+      showBook(parsed, entry, entry.progressKey);
+    });
+  }, [runLoading, showBook]);
+
+  const forgetBook = async (entry: LibraryEntry) => {
+    await removeBook(entry.key).catch(() => undefined);
+    await refreshLibrary();
+  };
+
+  const onClearLibrary = async () => {
+    if (!confirmClear) {
+      setConfirmClear(true);
+      return;
     }
-  }, []);
+    setConfirmClear(false);
+    try {
+      await clearLibrary();
+    } catch {
+      setError("Não foi possível limpar a biblioteca.");
+    }
+    await refreshLibrary();
+  };
+
+  const onSignOut = () => {
+    signOut();
+    setDriveSignedIn(false);
+  };
 
   const onFileChange = (event: ChangeEvent<HTMLInputElement>) => {
     void openFile(event.target.files?.[0]);
@@ -250,7 +364,7 @@ export default function App() {
   };
 
   const onScroll = () => {
-    if (!bookKey || !scrollRef.current) return;
+    if (!bookKey || showLibrary || !scrollRef.current) return;
     if (saveTimerRef.current !== null) window.clearTimeout(saveTimerRef.current);
     saveTimerRef.current = window.setTimeout(() => {
       localStorage.setItem(
@@ -312,6 +426,21 @@ export default function App() {
           <span>ritmo<span className="brand-period">.</span></span>
         </a>
         <div className="topbar-right">
+          <button
+            className={`button button-outline button-compact ${showLibrary ? "is-active" : ""}`}
+            onClick={() => { setConfirmClear(false); setShowLibrary((open) => !open); }}
+            aria-pressed={showLibrary}
+            title="Livros recentes"
+          >
+            <Icon name="library" size={16} />
+            <span className="button-label">Biblioteca</span>
+          </button>
+          {driveEnabled && (
+            <button className="button button-outline button-compact" onClick={() => void openFromDrive()} disabled={loading} title="Abrir do Google Drive">
+              <Icon name="cloud" size={16} />
+              <span className="button-label">Drive</span>
+            </button>
+          )}
           <button className="button button-outline" onClick={() => fileInputRef.current?.click()}>
             <Icon name="upload" size={16} />
             <span>Abrir EPUB</span>
@@ -381,7 +510,7 @@ export default function App() {
 
           <div className="sidebar-footer">
             <span className="privacy-dot" />
-            <span>Seus arquivos ficam só neste dispositivo</span>
+            <a href={`${import.meta.env.BASE_URL}privacidade.html`}>Seus arquivos ficam só neste dispositivo</a>
           </div>
         </aside>
 
@@ -398,7 +527,7 @@ export default function App() {
               <button
                 className={`icon-button play-toggle ${playing ? "is-playing" : ""}`}
                 onClick={() => setPlaying((current) => !current)}
-                disabled={!book}
+                disabled={!book || showLibrary}
                 aria-label={playing ? "Pausar rolagem" : "Iniciar rolagem"}
                 title={playing ? "Pausar rolagem" : "Iniciar rolagem"}
               >
@@ -522,7 +651,61 @@ export default function App() {
             tabIndex={0}
             aria-label="Texto do livro"
           >
-            {chapter ? (
+            {showLibrary ? (
+              <div className="library">
+                <div className="library-header">
+                  <div>
+                    <p className="eyebrow">BIBLIOTECA</p>
+                    <h2>Livros recentes</h2>
+                  </div>
+                  <button className="icon-button" onClick={() => setShowLibrary(false)} aria-label="Fechar biblioteca" title="Fechar biblioteca">
+                    <Icon name="close" size={17} />
+                  </button>
+                </div>
+                <p className="library-note">Guardados neste dispositivo. Abrem sem internet e sem entrar no Google.</p>
+                {library.length ? (
+                  <ul className="library-list">
+                    {library.map((entry) => (
+                      <li key={entry.key} className={entry.key === libraryKey ? "current" : ""}>
+                        <button className="library-item" onClick={() => void openCached(entry)} disabled={loading}>
+                          <span className="library-cover"><Icon name={entry.source === "drive" ? "cloud" : "book"} size={18} /></span>
+                          <span className="library-info">
+                            <strong>{entry.title}</strong>
+                            <small>
+                              {entry.source === "drive" ? "Google Drive" : "Arquivo local"} · {entry.chapterCount} {entry.chapterCount === 1 ? "capítulo" : "capítulos"} · {formatDate(entry.openedAt)}
+                            </small>
+                          </span>
+                        </button>
+                        <button className="icon-button library-remove" onClick={() => void forgetBook(entry)} aria-label={`Remover ${entry.title} da biblioteca`} title="Remover da biblioteca">
+                          <Icon name="trash" size={16} />
+                        </button>
+                      </li>
+                    ))}
+                  </ul>
+                ) : (
+                  <p className="library-empty">Nenhum livro guardado ainda. Os livros que você abrir aparecem aqui.</p>
+                )}
+                <div className="library-actions">
+                  <button className="button button-outline" onClick={() => fileInputRef.current?.click()} disabled={loading}>
+                    <Icon name="upload" size={16} /> Abrir EPUB
+                  </button>
+                  {driveEnabled && (
+                    <button className="button button-outline" onClick={() => void openFromDrive()} disabled={loading}>
+                      <Icon name="cloud" size={16} /> Abrir do Drive
+                    </button>
+                  )}
+                  {library.length > 0 && (
+                    <button className={`button button-outline button-danger ${confirmClear ? "is-confirming" : ""}`} onClick={() => void onClearLibrary()}>
+                      <Icon name="trash" size={16} /> {confirmClear ? "Confirmar: apagar tudo" : "Limpar biblioteca"}
+                    </button>
+                  )}
+                  {driveSignedIn && (
+                    <button className="button button-outline" onClick={onSignOut}>Sair do Google</button>
+                  )}
+                </div>
+                {loading && <p className="library-loading" role="status">{loadingLabel}</p>}
+              </div>
+            ) : chapter ? (
               <article className="reading-content" style={{ fontSize: `${settings.fontSize}px`, maxWidth: `${settings.textWidth}px` }}>
                 <div className="chapter-kicker">CAPÍTULO {String(activeChapter + 1).padStart(2, "0")}</div>
                 <h2>{chapter.title}</h2>
@@ -554,11 +737,39 @@ export default function App() {
                 <p className="eyebrow">UM ESPAÇO FEITO PARA VOCÊ</p>
                 <h2>Encontre o seu<br /><em>ritmo de leitura.</em></h2>
                 <p className="welcome-copy">Abra um livro EPUB e transforme a leitura em uma experiência mais fluida, confortável e no seu tempo.</p>
-                <button className="button button-primary" onClick={() => fileInputRef.current?.click()} disabled={loading}>
-                  <Icon name="upload" size={17} />
-                  {loading ? "Abrindo seu livro..." : "Escolher um EPUB"}
-                </button>
+                <div className="welcome-actions">
+                  <button className="button button-primary" onClick={() => fileInputRef.current?.click()} disabled={loading}>
+                    <Icon name="upload" size={17} />
+                    {loading ? loadingLabel || "Abrindo seu livro..." : "Escolher um EPUB"}
+                  </button>
+                  {driveEnabled && (
+                    <button className="button button-outline welcome-drive" onClick={() => void openFromDrive()} disabled={loading}>
+                      <Icon name="cloud" size={17} />
+                      Abrir do Google Drive
+                    </button>
+                  )}
+                </div>
                 <span className="supported-format">Compatível com arquivos .EPUB</span>
+                <nav className="legal-links" aria-label="Informações legais">
+                  <a className="privacy-link" href={`${import.meta.env.BASE_URL}privacidade.html`}>Política de privacidade</a>
+                  <span aria-hidden="true">·</span>
+                  <a className="privacy-link" href={`${import.meta.env.BASE_URL}termos.html`}>Termos de serviço</a>
+                </nav>
+                {library.length > 0 && (
+                  <div className="welcome-recent">
+                    <span className="welcome-recent-title">CONTINUE LENDO</span>
+                    {library.slice(0, 3).map((entry) => (
+                      <button key={entry.key} className="welcome-recent-item" onClick={() => void openCached(entry)} disabled={loading}>
+                        <Icon name={entry.source === "drive" ? "cloud" : "book"} size={15} />
+                        <span title={entry.title}>{entry.title.length > 80 ? `${entry.title.slice(0, 79).trimEnd()}…` : entry.title}</span>
+                        <Icon name="chevron" size={14} />
+                      </button>
+                    ))}
+                    {library.length > 3 && (
+                      <button className="welcome-recent-more" onClick={() => setShowLibrary(true)}>Ver todos ({library.length})</button>
+                    )}
+                  </div>
+                )}
               </div>
             )}
           </div>

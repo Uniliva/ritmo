@@ -1,0 +1,89 @@
+<!doctype html>
+<html lang="pt-BR">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; img-src 'self' data:; base-uri 'none'; form-action 'none'" />
+    <meta name="referrer" content="strict-origin-when-cross-origin" />
+    <meta name="theme-color" content="#17191c" />
+    <meta name="description" content="Política de privacidade do Ritmo, teleprompter de leitura para livros EPUB." />
+    <title>Política de privacidade — Ritmo</title>
+    <style>
+      :root { color-scheme: dark; --bg: #17191c; --ink: #eee9df; --muted: #a3a2a0; --line: #2c2d31; --accent: #c8a980; }
+      @media (prefers-color-scheme: light) {
+        :root { color-scheme: light; --bg: #f4f0e7; --ink: #302e2a; --muted: #6f6a61; --line: #ded8cb; --accent: #92724e; }
+      }
+      * { box-sizing: border-box; }
+      body { margin: 0; background: var(--bg); color: var(--ink); font-family: Inter, ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif; font-size: 16px; line-height: 1.7; }
+      header { max-width: 760px; margin: 0 auto; padding: 24px 20px; border-bottom: 1px solid var(--line); }
+      .brand { color: var(--ink); font-size: 22px; font-weight: 700; letter-spacing: -.5px; text-decoration: none; }
+      .brand span { color: var(--accent); }
+      main { max-width: 760px; margin: 0 auto; padding: 32px 20px 64px; }
+      .eyebrow { margin: 0 0 8px; color: var(--accent); font-size: 11px; font-weight: 700; letter-spacing: 1.6px; }
+      h1 { margin: 0 0 8px; font-family: "DM Serif Display", Georgia, serif; font-size: clamp(30px, 6vw, 42px); font-weight: 400; line-height: 1.15; }
+      h2 { margin: 36px 0 8px; font-family: "DM Serif Display", Georgia, serif; font-size: 23px; font-weight: 400; }
+      p, li { color: var(--ink); }
+      .updated, small { color: var(--muted); }
+      ul { padding-left: 22px; }
+      a { color: var(--accent); }
+      code { padding: 1px 5px; border: 1px solid var(--line); border-radius: 4px; font-size: .9em; }
+      footer { max-width: 760px; margin: 0 auto; padding: 20px; border-top: 1px solid var(--line); color: var(--muted); font-size: 14px; }
+    </style>
+  </head>
+  <body>
+    <header><a class="brand" href="/">ritmo<span>.</span></a></header>
+    <main>
+      <p class="eyebrow">POLÍTICA DE PRIVACIDADE</p>
+      <h1>Seus livros ficam com você.</h1>
+      <p class="updated">Última atualização: 4 de dezembro de 2026</p>
+
+      <p>O Ritmo (<a href="https://ritmo.uniii.com.br">ritmo.uniii.com.br</a>) é um teleprompter de leitura para livros EPUB que funciona inteiramente no seu navegador. Esta página explica quais dados o app usa, onde eles ficam e como você pode apagá-los.</p>
+
+      <h2>Resumo</h2>
+      <ul>
+        <li>O Ritmo não tem servidor próprio, não tem contas de usuário e não coleta, vende nem compartilha dados pessoais.</li>
+        <li>Não usamos cookies de rastreamento, anúncios nem ferramentas de análise.</li>
+        <li>Os livros que você abre ficam guardados só no seu dispositivo.</li>
+      </ul>
+
+      <h2>Dados guardados no seu dispositivo</h2>
+      <p>Para que você possa voltar a ler sem abrir o arquivo de novo, o Ritmo guarda no próprio navegador:</p>
+      <ul>
+        <li><strong>Biblioteca:</strong> o texto dos livros que você abriu, já convertido em capítulos, junto com título, nome do arquivo e data de abertura. Fica no IndexedDB do navegador.</li>
+        <li><strong>Preferências e progresso:</strong> velocidade, tamanho da letra, tema, largura do texto e a posição de leitura de cada livro. Ficam no armazenamento local (localStorage) do navegador.</li>
+      </ul>
+      <p>Esses dados nunca são enviados para nós nem para terceiros. O app pede ao navegador armazenamento persistente apenas para que a biblioteca não seja apagada automaticamente quando faltar espaço.</p>
+
+      <h2>Google Drive</h2>
+      <p>Se você escolher abrir um livro do Google Drive, o Ritmo usa o login do Google e a API do Google Drive da seguinte forma:</p>
+      <ul>
+        <li><strong>Permissão mínima:</strong> pedimos apenas o escopo <code>drive.file</code>, que dá acesso somente aos arquivos que você escolher no seletor do Google. O Ritmo não consegue ver, listar nem alterar os demais arquivos do seu Drive.</li>
+        <li><strong>Uso dos dados:</strong> o arquivo escolhido é baixado diretamente do Google para o seu navegador, convertido para leitura e guardado na biblioteca local. O Ritmo apenas lê o arquivo; não cria, edita nem apaga nada no seu Drive.</li>
+        <li><strong>Token de acesso:</strong> fica apenas na memória da aba aberta. Ele não é gravado no dispositivo e desaparece ao fechar ou recarregar a página.</li>
+        <li><strong>Sem transferência:</strong> dados recebidos das APIs do Google não são transferidos a terceiros, não são usados para publicidade e não são usados para treinar modelos de inteligência artificial.</li>
+      </ul>
+      <p>O uso que o Ritmo faz das informações recebidas das APIs do Google segue a <a href="https://developers.google.com/terms/api-services-user-data-policy" rel="noopener">Política de Dados do Usuário dos Serviços de API do Google</a>, incluindo os requisitos de Uso Limitado.</p>
+      <p>O login e o seletor de arquivos são fornecidos pelo Google e seguem a <a href="https://policies.google.com/privacy" rel="noopener">Política de Privacidade do Google</a>.</p>
+
+      <h2>Como revogar o acesso e apagar seus dados</h2>
+      <ul>
+        <li><strong>Revogar o acesso ao Google Drive:</strong> acesse <a href="https://myaccount.google.com/permissions" rel="noopener">myaccount.google.com/permissions</a>, escolha o Ritmo e clique em remover o acesso. Na sessão aberta, o botão <em>Sair do Google</em> na Biblioteca também revoga o token.</li>
+        <li><strong>Apagar a biblioteca:</strong> no Ritmo, abra <em>Biblioteca</em> e use <em>Limpar biblioteca</em>, ou o ícone de lixeira ao lado de cada livro.</li>
+        <li><strong>Apagar tudo:</strong> limpe os dados do site <code>ritmo.uniii.com.br</code> nas configurações do navegador. Isso remove biblioteca, preferências e progresso.</li>
+      </ul>
+
+      <h2>Hospedagem</h2>
+      <p>O site é hospedado no GitHub Pages. Como qualquer servidor web, o GitHub pode registrar dados técnicos das requisições (como endereço IP) para segurança e funcionamento do serviço, conforme a <a href="https://docs.github.com/pt/site-policy/privacy-policies/github-general-privacy-statement" rel="noopener">declaração de privacidade do GitHub</a>. O Ritmo não tem acesso a esses registros.</p>
+
+      <h2>Crianças</h2>
+      <p>O Ritmo não coleta dados de ninguém, incluindo crianças.</p>
+
+      <h2>Alterações</h2>
+      <p>Se esta política mudar, a nova versão será publicada nesta página com a data de atualização acima.</p>
+
+      <h2>Contato</h2>
+      <p>Dúvidas sobre privacidade: <a href="mailto:uniliva@hotmail.com">uniliva@hotmail.com</a>.</p>
+    </main>
+    <footer>Ritmo · <a href="/">Voltar para o app</a> · <a href="/termos.html">Termos de serviço</a></footer>
+  </body>
+</html>
